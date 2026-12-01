@@ -1,6 +1,0 @@
-torch>=2.4.0
-numpy>=1.24.0
-matplotlib>=3.7.0
-datasets>=2.18.0
-tiktoken>=0.7.0
-transformers>=4.40.0
