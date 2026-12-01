@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+title: "HoloFormer-3D: 3D Optical & Holographic LLM Pretraining (WDM Input-Selective 4f + Asymmetric PAT-Sleep-Wake)"
+message: "If you use this codebase, empirical logs, or architecture in your research, please cite our Zenodo preprints."
+type: software
+authors:
+  - family-names: "Jiang"
+    given-names: "Yijia"
+    affiliation: "Independent Researcher"
+license: MIT
+keywords:
+  - optical-computing
+  - photonic-ai
+  - large-language-models
+  - fourier-optics
+  - mamba
+  - holographic-computing
+  - physics-aware-training
+  - analog-ai
+preferred-citation:
+  type: article
+  title: "Breaking the Backward Precision and Shift-Invariance Walls of 3D Optical LLM Pretraining: WDM Input-Selective 4f Mixing and Asymmetric Physics-Aware Sleep-Wake Consolidation"
+  authors:
+    - family-names: "Jiang"
+      given-names: "Yijia"
+  year: 2026
+  month: 11
+  doi: "10.5281/zenodo.24703646"
+  url: "https://doi.org/10.5281/zenodo.24703646"
+references:
+  - type: article
+    title: "From GPU Matrix Multiply-Accumulate to 3D Optical & Holographic Tensor Computing: End-to-End Physical Boundaries and the HoloFormer-3D Co-Design"
+    authors:
+      - family-names: "Jiang"
+        given-names: "Yijia"
+    year: 2026
+    month: 11
+    doi: "10.5281/zenodo.24689934"
+    url: "https://doi.org/10.5281/zenodo.24689934"
