@@ -1,0 +1,22 @@
+# Python / PyTorch artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Training outputs, checkpoints, and cached token datasets
+HoloFormer3D_Exp/
+holoformer3d_smoke_out/
+*.pt
+*.pth
+*.bin
+*.ckpt
+*.zip
+
+# OS / IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
