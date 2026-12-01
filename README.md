@@ -84,7 +84,7 @@ All runs share **byte-identical MD5-verified FineWeb-Edu splits** (`train` 169.5
 
 ### 1. Install Dependencies
 ```bash
-git clone https://github.com/<vvj0507>/HoloFormer-3D.git
+git clone https://github.com/<your-username>/HoloFormer-3D.git
 cd HoloFormer-3D
 pip install -r requirements.txt
 ```
