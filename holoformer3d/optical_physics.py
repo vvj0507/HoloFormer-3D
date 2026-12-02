@@ -80,6 +80,15 @@ class OpticalPhysicsConfig:
     #    un-written PCM quantization error E = (W + BA) - Q_PCM(W + BA) in electronic adapters (for 4-bit PCM!)
     sleep_wake_error_feedback: bool = False
     sleep_wake_ef_damping: float = 1.0
+    # 4) 220 nm SOI Real-Device Physics Co-Simulation (R14 GSST vs R15 Sb2Se3 + Thermal MRR Crosstalk):
+    #    - soi_pcm_material: "none" (abstract PCM), "gsst" (5.43 dB c-state loss), or "sb2se3" (0.0036 dB)
+    #    - soi_pcm_write_jitter: stochastic crystalline-fraction programming jitter sigma_c (0.008 = 0.8%)
+    #    - soi_pcm_pat_lut: True = Physics-Aware LUT on measured complex-index curve; False = naive lossless cos(phi)
+    #    - soi_wdm_crosstalk_temp_k: <0 disables; >=0 injects exact coupled-mode 4x4 SOI MRR crosstalk at delta_T (K)
+    soi_pcm_material: str = "none"
+    soi_pcm_write_jitter: float = 0.008
+    soi_pcm_pat_lut: bool = True
+    soi_wdm_crosstalk_temp_k: float = -1.0
 
     def to_dict(self) -> Dict:
         return asdict(self)
@@ -483,6 +492,195 @@ def pcm_asymmetric_write(
         return w_target.to(w_old.dtype)
 
 
+# ---------------------------------------------------------------------------
+# 220 nm SOI Real-Device Physics Co-Simulation (Matches photonic_circuit_sim.py)
+# ---------------------------------------------------------------------------
+SOI_LAMBDA_0_M = 1550.0e-9
+SOI_N_EFF_0 = 2.40
+SOI_N_G_0 = 4.20
+SOI_ALPHA_WG_NP_M = 2.0 * 100.0 / (10.0 * math.log10(math.e))  # 2.0 dB/cm -> ~46.05 m^-1
+SOI_DN_DT_SI = 1.86e-4  # K^-1
+
+SOI_PCM_MATERIALS: Dict[str, Dict[str, object]] = {
+    # Lossy GSST (Ge2Sb2Se4Te1, Zhang et al., Nature Comms 2019): 5.43 dB c-state arm loss
+    "gsst": {"n_a": 3.32 + 0.0002j, "n_c": 5.08 + 0.35j, "gamma_pcm": 0.044},
+    # Ultra-low-loss Sb2Se3 (Delaney et al., Adv. Funct. Mater. 2020): 0.0036 dB c-state arm loss
+    "sb2se3": {"n_a": 3.285 + 1e-5j, "n_c": 4.05 + 1e-4j, "gamma_pcm": 0.044},
+}
+
+_SOI_PCM_LUT_CACHE: Dict[Tuple[str, int, str], Tuple[torch.Tensor, torch.Tensor, torch.Tensor, float]] = {}
+
+
+def _lorentz_lorenz_complex_index_torch(
+    c_frac: torch.Tensor, n_a: complex, n_c: complex
+) -> torch.Tensor:
+    """Exact Lorentz-Lorenz effective-medium complex refractive index n(c) + i*k(c) in complex128."""
+    eps_a = n_a * n_a
+    eps_c = n_c * n_c
+    L_a = (eps_a - 1.0) / (eps_a + 2.0)
+    L_c = (eps_c - 1.0) / (eps_c + 2.0)
+    c64 = c_frac.to(torch.float64)
+    L_eff = (1.0 - c64) * L_a + c64 * L_c
+    eps_eff = (1.0 + 2.0 * L_eff) / (1.0 - L_eff)
+    return torch.sqrt(eps_eff)
+
+
+def _get_soi_pcm_lut(
+    material: str, bits: float, device: torch.device
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, float]:
+    """
+    Returns cached (c_lvls, w_l_ideal, w_l_real, L_pi_m) for a 220 nm SOI balanced PCM MZI cell.
+    Exact bit-for-bit match to photonic_circuit_sim._eval_single_pcm_material().
+    """
+    mat_key = material.lower()
+    if mat_key not in SOI_PCM_MATERIALS:
+        raise ValueError(f"Unknown SOI PCM material '{material}'. Expected one of {list(SOI_PCM_MATERIALS)}")
+    n_lvls = max(4, int(round(2.0 ** bits)))
+    cache_key = (mat_key, n_lvls, str(device))
+    if cache_key in _SOI_PCM_LUT_CACHE:
+        return _SOI_PCM_LUT_CACHE[cache_key]
+
+    spec = SOI_PCM_MATERIALS[mat_key]
+    n_a: complex = spec["n_a"]  # type: ignore[assignment]
+    n_c: complex = spec["n_c"]  # type: ignore[assignment]
+    gamma: float = float(spec["gamma_pcm"])  # type: ignore[arg-type]
+
+    # Build 500-point dense calibration curve (matches photonic_circuit_sim.py exactly)
+    c_dense = torch.linspace(0.0, 1.0, 500, dtype=torch.float64)
+    n_dense = _lorentz_lorenz_complex_index_torch(c_dense, n_a, n_c)
+    dn_dense = n_dense.real - n_a.real
+    L_pi_m = float(SOI_LAMBDA_0_M / (2.0 * gamma * float(dn_dense[-1].item())))
+    phi_dense = (2.0 * math.pi / SOI_LAMBDA_0_M) * gamma * dn_dense * L_pi_m
+
+    w_grid = torch.linspace(1.0, -1.0, n_lvls, dtype=torch.float64)
+    phi_grid = torch.acos(w_grid.clamp(-1.0, 1.0))
+
+    # Piecewise-linear interpolation of c_lvls on phi_dense (matches np.interp exactly)
+    idx_hi = torch.searchsorted(phi_dense, phi_grid).clamp(1, len(phi_dense) - 1)
+    idx_lo = idx_hi - 1
+    p_lo = phi_dense[idx_lo]
+    p_hi = phi_dense[idx_hi]
+    frac = ((phi_grid - p_lo) / (p_hi - p_lo).clamp(min=1e-15)).clamp(0.0, 1.0)
+    c_lvls = c_dense[idx_lo] + frac * (c_dense[idx_hi] - c_dense[idx_lo])
+
+    n_l = _lorentz_lorenz_complex_index_torch(c_lvls, n_a, n_c)
+    phi_l = (2.0 * math.pi / SOI_LAMBDA_0_M) * gamma * (n_l.real - n_a.real) * L_pi_m
+    tau_l = torch.exp(-(2.0 * math.pi / SOI_LAMBDA_0_M) * gamma * n_l.imag * L_pi_m)
+    w_l_real = (tau_l * torch.cos(phi_l)).to(device=device, dtype=torch.float32)
+    w_l_ideal = torch.cos(phi_l).to(device=device, dtype=torch.float32)
+    c_lvls_dev = c_lvls.to(device=device, dtype=torch.float32)
+
+    out = (c_lvls_dev, w_l_ideal, w_l_real, L_pi_m)
+    _SOI_PCM_LUT_CACHE[cache_key] = out
+    return out
+
+
+def soi_pcm_complex_mzi_write(
+    w_old: torch.Tensor,
+    delta: Optional[torch.Tensor],
+    material: str = "sb2se3",
+    bits: float = 6.0,
+    write_jitter: float = 0.008,
+    use_pat_lut: bool = True,
+    asymmetry: float = 0.15,
+) -> torch.Tensor:
+    """
+    Programs an optical weight tensor onto a physical 220 nm SOI balanced PCM MZI array
+    using the exact Lorentz-Lorenz complex refractive index n(c) + i*k(c):
+      w_real(c) = exp(-2*pi*Gamma*k(c)*L_pi / lambda_0) * cos(2*pi*Gamma*(n(c) - n_a)*L_pi / lambda_0)
+    Includes physical crystallization pulse jitter sigma_c (default 0.8%) and SET/RESET asymmetry.
+    """
+    with torch.no_grad():
+        wf = w_old.float()
+        if delta is not None:
+            df = delta.float()
+            pos_mask = (df >= 0).float()
+            asym_scale = pos_mask * (1.0 + asymmetry) + (1.0 - pos_mask) * (1.0 - asymmetry)
+            w_target = wf + df * asym_scale
+        else:
+            w_target = wf
+
+        scale = w_target.abs().amax(dim=-1, keepdim=True).clamp(min=1e-8)
+        w_norm = (w_target / scale).clamp(-1.0, 1.0)
+
+        mat_key = material.lower()
+        spec = SOI_PCM_MATERIALS[mat_key]
+        n_a: complex = spec["n_a"]  # type: ignore[assignment]
+        n_c: complex = spec["n_c"]  # type: ignore[assignment]
+        gamma: float = float(spec["gamma_pcm"])  # type: ignore[arg-type]
+
+        c_lvls, w_l_ideal, w_l_real, L_pi_m = _get_soi_pcm_lut(mat_key, bits, w_target.device)
+        lut_ref = w_l_real if use_pat_lut else w_l_ideal  # (n_lvls,)
+
+        # Chunked nearest-level lookup keeps temporary VRAM < 16 MB on any GPU
+        flat = w_norm.reshape(-1)
+        n_elem = flat.numel()
+        c_prog_flat = torch.empty_like(flat)
+        chunk = 65536
+        for s0 in range(0, n_elem, chunk):
+            s1 = min(n_elem, s0 + chunk)
+            idx = torch.argmin((flat[s0:s1, None] - lut_ref[None, :]).abs(), dim=1)
+            c_prog_flat[s0:s1] = c_lvls[idx]
+
+        if write_jitter > 0.0:
+            c_prog_flat = (c_prog_flat + torch.randn_like(c_prog_flat) * write_jitter).clamp(0.0, 1.0)
+
+        # Evaluate exact complex refractive index and balanced MZI readout
+        n_p = _lorentz_lorenz_complex_index_torch(c_prog_flat, n_a, n_c)
+        k_const = (2.0 * math.pi / SOI_LAMBDA_0_M) * gamma * L_pi_m
+        phi_p = k_const * (n_p.real - n_a.real)
+        tau_p = torch.exp(-k_const * n_p.imag)
+        w_phys = (tau_p * torch.cos(phi_p)).to(torch.float32).reshape_as(w_norm)
+        return (w_phys * scale).to(w_old.dtype)
+
+
+def build_soi_wdm_crosstalk_matrix(
+    num_wavelengths: int = 4,
+    temp_drift_k: float = 2.0,
+    channel_spacing_nm: float = 2.0,
+    self_coupling_r: float = 0.94,
+    base_radius_um: float = 10.0,
+) -> torch.Tensor:
+    """
+    Computes the exact steady-state coupled-mode M x M SOI add-drop MRR power crosstalk matrix
+    at ambient thermal detuning delta_T = temp_drift_k (K), normalized by diagonal receiver gain
+    (exact match to photonic_circuit_sim.py).
+    """
+    lam0_nm = 1550.0
+    offsets = torch.linspace(-(num_wavelengths - 1) / 2.0, (num_wavelengths - 1) / 2.0, num_wavelengths, dtype=torch.float64)
+    lams_nm = lam0_nm + offsets * channel_spacing_nm
+
+    def _neff(lam: torch.Tensor, dn_extra: float = 0.0) -> torch.Tensor:
+        return (SOI_N_EFF_0 + dn_extra) - ((SOI_N_G_0 - SOI_N_EFF_0) / lam0_nm) * (lam - lam0_nm)
+
+    # Solve exact resonant ring radii at delta_T = 0 K
+    radii_um = []
+    for lv in lams_nm.tolist():
+        neff_i = float(_neff(torch.tensor([lv], dtype=torch.float64))[0].item())
+        L_approx = 2.0 * math.pi * base_radius_um * 1e-6
+        m_mode = round(neff_i * L_approx / (lv * 1e-9))
+        L_exact = m_mode * (lv * 1e-9) / neff_i
+        radii_um.append(L_exact / (2.0 * math.pi * 1e-6))
+
+    dn_extra = SOI_DN_DT_SI * float(temp_drift_k)
+    C_lin = torch.zeros((num_wavelengths, num_wavelengths), dtype=torch.float64)
+    r = float(self_coupling_r)
+    kappa2 = 1.0 - r * r
+    for i, rad in enumerate(radii_um):
+        L_m = 2.0 * math.pi * rad * 1e-6
+        neff_vec = _neff(lams_nm, dn_extra=dn_extra)
+        theta = 2.0 * math.pi * neff_vec * L_m / (lams_nm * 1e-9)
+        a = math.exp(-0.5 * SOI_ALPHA_WG_NP_M * L_m)
+        ejt = torch.exp(1j * theta)
+        denom = 1.0 - (r * r) * a * ejt
+        s_drop = -kappa2 * math.sqrt(a) * torch.exp(0.5j * theta) / denom
+        C_lin[i, :] = (s_drop.abs() ** 2)
+
+    # Receiver gain calibration (normalize diagonal drop transmission to 1.0)
+    C_norm = C_lin / torch.diag(C_lin).clamp(min=1e-12).unsqueeze(1)
+    return C_norm.to(torch.float32)
+
+
 class DualTimescaleOpticalLinear(nn.Module):
     """
     3D Optical-Native Linear Operator combining:
@@ -599,6 +797,41 @@ class DualTimescaleOpticalLinear(nn.Module):
         self.bias = nn.Parameter(torch.zeros(out_features)) if bias else None
         self.write_cycles: int = 0
         self.track_crest: bool = False
+
+        # If running real 220 nm SOI complex-index PCM physics (GSST or Sb2Se3), physically
+        # program the initial bulk optical weights onto the balanced MZI cells at Step 0.
+        if self.cfg.soi_pcm_material.lower() != "none":
+            with torch.no_grad():
+                if self.w1 is not None:
+                    self.w1.copy_(self._program_pcm_weight(self.w1, None))
+                if self.w2 is not None:
+                    self.w2.copy_(self._program_pcm_weight(self.w2, None))
+                if self.w_dense is not None:
+                    self.w_dense.copy_(self._program_pcm_weight(self.w_dense, None))
+
+    def _program_pcm_weight(
+        self, w_old: torch.Tensor, delta: Optional[torch.Tensor]
+    ) -> torch.Tensor:
+        """Dispatches between real 220 nm SOI complex-index MZI physics and abstract PCM model."""
+        if self.cfg.soi_pcm_material.lower() != "none":
+            return soi_pcm_complex_mzi_write(
+                w_old,
+                delta,
+                material=self.cfg.soi_pcm_material,
+                bits=self.cfg.pcm_write_bits,
+                write_jitter=self.cfg.soi_pcm_write_jitter,
+                use_pat_lut=self.cfg.soi_pcm_pat_lut,
+                asymmetry=self.cfg.pcm_write_asymmetry,
+            )
+        if delta is None:
+            return w_old
+        return pcm_asymmetric_write(
+            w_old,
+            delta,
+            bits=self.cfg.pcm_write_bits,
+            asymmetry=self.cfg.pcm_write_asymmetry,
+            noise_std=self.cfg.pcm_write_noise,
+        )
 
     def _init_adapters(self):
         with torch.no_grad():
@@ -737,13 +970,7 @@ class DualTimescaleOpticalLinear(nn.Module):
                 delta1 = torch.bmm(self.s1_b, self.s1_a)
                 target1 = self.w1 + delta1
                 rel1 = float((delta1.norm() / (self.w1.norm() + 1e-8)).item())
-                written1 = pcm_asymmetric_write(
-                    self.w1,
-                    delta1,
-                    bits=self.cfg.pcm_write_bits,
-                    asymmetry=self.cfg.pcm_write_asymmetry,
-                    noise_std=self.cfg.pcm_write_noise,
-                )
+                written1 = self._program_pcm_weight(self.w1, delta1)
                 self.w1.copy_(written1)
                 rel_deltas.append(rel1)
 
@@ -751,13 +978,7 @@ class DualTimescaleOpticalLinear(nn.Module):
                 delta2 = torch.bmm(self.s2_b, self.s2_a)
                 target2 = self.w2 + delta2
                 rel2 = float((delta2.norm() / (self.w2.norm() + 1e-8)).item())
-                written2 = pcm_asymmetric_write(
-                    self.w2,
-                    delta2,
-                    bits=self.cfg.pcm_write_bits,
-                    asymmetry=self.cfg.pcm_write_asymmetry,
-                    noise_std=self.cfg.pcm_write_noise,
-                )
+                written2 = self._program_pcm_weight(self.w2, delta2)
                 self.w2.copy_(written2)
                 rel_deltas.append(rel2)
 
@@ -790,13 +1011,7 @@ class DualTimescaleOpticalLinear(nn.Module):
                 delta = self.adapter_b @ self.adapter_a
                 target = self.w_dense + delta
                 rel = float((delta.norm() / (self.w_dense.norm() + 1e-8)).item())
-                written = pcm_asymmetric_write(
-                    self.w_dense,
-                    delta,
-                    bits=self.cfg.pcm_write_bits,
-                    asymmetry=self.cfg.pcm_write_asymmetry,
-                    noise_std=self.cfg.pcm_write_noise,
-                )
+                written = self._program_pcm_weight(self.w_dense, delta)
                 self.w_dense.copy_(written)
                 rel_deltas.append(rel)
                 if self.cfg.sleep_wake_error_feedback:
@@ -1050,6 +1265,16 @@ class WDMSelective4fWaveMixer(nn.Module):
         self.last_alpha_std: float = 0.0
         self.last_beta_std: float = 0.0
 
+        # Optional physical 220 nm SOI coupled-mode M x M WDM MRR crosstalk matrix (non-persistent buffer)
+        if cfg.soi_wdm_crosstalk_temp_k >= 0.0:
+            xt_mat = build_soi_wdm_crosstalk_matrix(
+                num_wavelengths=self.num_wavelengths,
+                temp_drift_k=float(cfg.soi_wdm_crosstalk_temp_k),
+            )
+            self.register_buffer("_soi_wdm_xtalk", xt_mat, persistent=False)
+        else:
+            self._soi_wdm_xtalk = None
+
     def _build_spectral_bank(self, seq_len: int, device: torch.device) -> torch.Tensor:
         """Build/fetch passive causal WDM 4f spectral transfer bank of shape (1, T+1, G, M, 1)."""
         cache_key = (seq_len, str(device))
@@ -1103,6 +1328,15 @@ class WDMSelective4fWaveMixer(nn.Module):
         v_g = v_short.reshape(bsz, seq_len, self.wdm_groups, self.head_dim)
         # Broadcast payload across M wavelengths with input-selective EOM transmittance alpha_{t,g,m}
         u = v_g.unsqueeze(-2) * alpha.unsqueeze(-1)  # (B, T, G, M, H)
+
+        if self._soi_wdm_xtalk is not None:
+            # Real 220 nm SOI coupled-mode 4x4 MRR crosstalk across wavelength channels M
+            u_xt = torch.einsum("mn,btgnh->btgmh", self._soi_wdm_xtalk.to(u.dtype), u)
+            if self.cfg.pat_asymmetric_backward:
+                # Asymmetric PAT: real thermal MRR crosstalk in optical forward, clean shadow adjoint in backward
+                u = u + (u_xt - u).detach()
+            else:
+                u = u_xt
 
         fft_len = 2 * seq_len
         u_f = torch.fft.rfft(u.float(), n=fft_len, dim=1)  # (B, T+1, G, M, H)
