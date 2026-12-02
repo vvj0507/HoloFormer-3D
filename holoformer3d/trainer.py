@@ -357,6 +357,31 @@ def build_experiment_suite(preset: TrainPreset) -> List[Tuple[str, str, ModelCon
                 wdm_static_kernels=True,
             ),
         ),
+        (
+            "R13_WDM_Selective4f_EFPAT_4bit",
+            "v3 Error-Feedback 4-bit Sweet-Spot: WDM-Selective 4f + 2D-FFT + EF-PAT-Sleep-Wake (4-bit ENOB + 4-bit PCM + 2% Drift, 17 Writes)",
+            make_cfg(
+                "holoformer3d",
+                enable_optical_noise=True,
+                enob_bits=4.0,
+                block_fp_size=64,
+                fwd_bwd_drift=0.02,
+                use_2d_fft_parseval=True,
+                sleep_wake_mode=True,
+                frozen_bulk_only=False,
+                pcm_write_bits=4.0,
+                pcm_write_asymmetry=0.15,
+                pcm_write_noise=0.015,
+                reversible_noisy_inv=False,
+                pat_asymmetric_backward=True,
+                use_wdm_selective_4f=True,
+                wdm_wavelengths=4,
+                wdm_routing_groups=8,
+                wdm_static_kernels=True,
+                sleep_wake_error_feedback=True,
+                sleep_wake_ef_damping=1.0,
+            ),
+        ),
     ]
 
 

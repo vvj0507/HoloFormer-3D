@@ -6,12 +6,13 @@
 
 [![Paper 1 DOI](https://img.shields.io/badge/Paper%201%20(Zenodo)-10.5281%2Fzenodo.24689934-0077b6?style=for-the-badge&logo=zenodo)](https://doi.org/10.5281/zenodo.24689934)
 [![Paper 2 DOI](https://img.shields.io/badge/Paper%202%20(Zenodo)-10.5281%2Fzenodo.24703646-0f766e?style=for-the-badge&logo=zenodo)](https://doi.org/10.5281/zenodo.24703646)
+[![IEEE/Optica JLT](https://img.shields.io/badge/IEEE%2FOptica%20JLT-Under%20Review-1d4ed8?style=for-the-badge)](#220-nm-soi-silicon-photonic-circuit-verification-jlt-co-design)
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg?style=for-the-badge)](LICENSE)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.8%2B-ee4c2c?style=for-the-badge&logo=pytorch)](https://pytorch.org/)
 
-*Author: **Yijia Jiang** (Independent Researcher)*
+*Author: **Yijia Jiang** (Nanchang Hangkong University · [ORCID: 0009-0005-3596-1068](https://orcid.org/0009-0005-3596-1068))*
 
-[Paper 1 PDF (Zenodo)](https://doi.org/10.5281/zenodo.24689934) · [Paper 2 PDF (Zenodo)](https://doi.org/10.5281/zenodo.24703646) · [Empirical Logs (`results/`)](results/all_results_merged.json) · [Next-Stage R&D Roadmap](docs/ROADMAP_NEXT.md)
+[Paper 1 PDF (Zenodo)](https://doi.org/10.5281/zenodo.24689934) · [Paper 2 PDF (Zenodo)](https://doi.org/10.5281/zenodo.24703646) · [SOI Photonic Circuit Sim](holoformer3d/photonic_circuit_sim.py) · [Empirical Logs (`results/`)](results/all_results_merged.json) · [Next-Stage R&D Roadmap](docs/ROADMAP_NEXT.md)
 
 </div>
 
@@ -76,7 +77,26 @@ All runs share **byte-identical MD5-verified FineWeb-Edu splits** (`train` 169.5
 </p>
 </details>
 
-> **Scope Transparency**: All experiments are physics-faithful GPU simulations (`PyTorch 2.8.0+cu128`, `RTX 4080 SUPER / RTX 5090 / RTX 6000D Blackwell`) modeling 6-bit ENOB quantization, Poisson shot noise, 2% forward/backward optical phase drift, and asymmetric 6-bit PCM Sleep-Wake write shocks. Physical photonic hardware-in-the-loop (HIL) validation (e.g., on photonic NPU / silicon-photonics testbeds) is our top priority in the [Next-Stage Roadmap](docs/ROADMAP_NEXT.md).
+> **Scope Transparency**: All experiments combine physics-faithful GPU simulations (`PyTorch 2.8.0+cu128`, `RTX 4080 SUPER / RTX 5090 / RTX 6000D Blackwell`) with 220 nm SOI coupled-mode S-parameter, complex-index PCM, and foundry Monte Carlo circuit modeling (`holoformer3d/photonic_circuit_sim.py`). Physical photonic hardware-in-the-loop (HIL) validation on fabricated silicon-photonic / photonic NPU testbeds is our top priority in the [Next-Stage Roadmap](docs/ROADMAP_NEXT.md).
+
+---
+
+## 220 nm SOI Silicon-Photonic Circuit Verification (JLT Co-Design)
+
+To bridge system-level optical pretraining with realistic **220 nm × 500 nm C-band SOI** foundry physics (part of our manuscript currently under review at *IEEE/Optica Journal of Lightwave Technology*), [`holoformer3d/photonic_circuit_sim.py`](holoformer3d/photonic_circuit_sim.py) performs coupled-mode S-parameter modeling, complex-index PCM comparison ($\mathrm{GSST}$ vs. $\mathrm{Sb}_2\mathrm{Se}_3$), 1,000-die DUV foundry + thermal Monte Carlo, link-budget / die-area accounting, and Error-Feedback Sleep-Wake (`EF-PAT`) verification—running end-to-end in **~5 seconds on a standard CPU**:
+
+<p align="center">
+  <img src="assets/fig_photonic_circuit_verification.png" alt="220 nm SOI Silicon-Photonic Circuit Verification: WDM MRR Bank, GSST vs Sb2Se3 Phasor Collapse, Foundry Contour, Link Budget and EF-PAT" width="98%"/>
+</p>
+
+### Key Silicon-Photonic Findings ([`results/photonic_circuit_sim_results.json`](results/photonic_circuit_sim_results.json))
+- **4-WDM SOI MRR Filter Bank** ($\Delta\lambda = 2.0\text{ nm}$ at `1547/1549/1551/1553 nm`, $R \approx 10\ \mu\text{m}$, $r=0.94$): `FSR = 9.141 nm`, `Q = 4,303`, drop insertion loss **`0.101 dB`**, worst adjacent crosstalk **`−20.25 dB`**. Plugging the exact coupled-mode crosstalk matrix directly into PyTorch `WDMSelective4fWaveMixer` induces only **`1.07%` relative L2 error (`39.4 dB` SNR, >6.2-bit fidelity)**.
+- **Complex-Index PCM Material Wall ($\mathrm{GSST}$ vs. $\mathrm{Sb}_2\mathrm{Se}_3$)**:
+  - **Lossy $\mathrm{GSST}$** ($n_c = 5.08 + 0.35i$, $L_\pi = 10.01\ \mu\text{m}$): **`5.43 dB`** crystalline arm absorption collapses the MZI phasor inward ($|\tau| \to 0.535$), crushing 6-bit weight ENOB to **`1.65` naive / `2.02` bits with LUT**.
+  - **Ultra-low-loss $\mathrm{Sb}_2\mathrm{Se}_3$** ($n_c = 4.05 + 10^{-4}i$, $L_\pi = 23.02\ \mu\text{m}$): **`0.00036 → 0.0036 dB`** loss across a full $\pi$ phase shift preserves the unit circle, sustaining `4.32` bits open-loop under `0.8%` pulse jitter (>5.5 bits with closed-loop verify-write) and cutting single-hop tile excess link loss from `9.92 dB` to **`7.20 dB`**.
+- **1,000-Die Foundry & Thermal Monte Carlo** ($\sigma_w = 5\text{ nm}, \sigma_h = 2\text{ nm}$): Raw fabrication spread $\sigma_{\Delta\lambda} = 4.86\text{ nm}$ requires one-time static trim; post-trim within $\Delta T \le 2\text{ K}$, 95th-percentile crosstalk stays `< −15 dB` (median `−19.28 dB` at 1 K, `−17.74 dB` at 2 K).
+- **Die Area**: An $N = 128$ $\mathrm{Sb}_2\mathrm{Se}_3$ optical tile occupies **`20.5 mm²`**, while the entire 4-WDM 4f selective filter bank adds only **`0.072 mm²` (`0.35%`)**.
+- **Error-Feedback Sleep-Wake (`EF-PAT`, `R13`)**: Retaining the top-$r$ truncated SVD of unwritten PCM quantization residuals reduces post-init Sleep-Wake output L2 shock by **`1.38×`** at 6-bit PCM (`4.08% → 2.96%`) and **`1.09×`** at 4-bit PCM (`10.62% → 9.73%`), revealing a $\sim\sqrt{r/N}$ rank bottleneck against full-rank quantization noise.
 
 ---
 
@@ -84,24 +104,30 @@ All runs share **byte-identical MD5-verified FineWeb-Edu splits** (`train` 169.5
 
 ### 1. Install Dependencies
 ```bash
-git clone https://github.com/<your-username>/HoloFormer-3D.git
+git clone https://github.com/vvj0507/HoloFormer-3D.git
 cd HoloFormer-3D
 pip install -r requirements.txt
 ```
 
-### 2. Run Fast CPU Verification Suite (< 15 seconds)
+### 2. Run 220 nm SOI Silicon-Photonic Circuit Verification (~5 seconds on CPU)
+Reproduces [`results/photonic_circuit_sim_results.json`](results/photonic_circuit_sim_results.json) and the 4-panel figure [`assets/fig_photonic_circuit_verification.png`](assets/fig_photonic_circuit_verification.png):
+```bash
+python3 holoformer3d/photonic_circuit_sim.py
+```
+
+### 3. Run Fast CPU Physics & Unit Verification Suite (< 15 seconds)
 Verifies strict causal 4f zero-leakage (`< 2.1e-7`), WDM content-dependent Jacobian sensitivity, zero mask trainable parameters, asymmetric PAT backward gradients, and v1 backward compatibility:
 ```bash
 python3 holoformer3d/verify_v2_breakthrough.py
 python3 holoformer3d/verify_optimization.py
 ```
 
-### 3. Reproduce Paper 2 Figures Directly from Verified Logs
+### 4. Reproduce Paper 2 Figures Directly from Verified Logs
 ```bash
 python3 scripts/reproduce_paper2_figures.py
 ```
 
-### 4. Re-Run Full 147.46M-Token Pretraining on a Single GPU
+### 5. Re-Run Full 147.46M-Token Pretraining on a Single GPU
 Runs `R10` and `R11` on FineWeb-Edu (~62–64 min/run on a single RTX 5090 / RTX 6000D / A100):
 ```bash
 HOLO_NO_RECOMPUTE=1 python3 run_holoformer3d.py \
@@ -112,7 +138,7 @@ HOLO_NO_RECOMPUTE=1 python3 run_holoformer3d.py \
   --skip_r8
 ```
 
-*(For 4-bit ultra-low-precision stress tests, pass `--runs R12_WDM_Selective4f_PAT_4bit`.)*
+*(For 4-bit ultra-low-precision stress tests, pass `--runs R12_WDM_Selective4f_PAT_4bit` or `--runs R13_WDM_Selective4f_EFPAT_4bit`.)*
 
 ---
 
@@ -121,10 +147,11 @@ HOLO_NO_RECOMPUTE=1 python3 run_holoformer3d.py \
 ```text
 HoloFormer-3D/
 ├── holoformer3d/
-│   ├── optical_physics.py         # Parseval2DFFT, Causal4f, WDMSelective4fWaveMixer, PAT-Sleep-Wake, PCM/ENOB/Drift physics
+│   ├── optical_physics.py         # Parseval2DFFT, Causal4f, WDMSelective4fWaveMixer, PAT-Sleep-Wake, EF-PAT, PCM/ENOB/Drift physics
+│   ├── photonic_circuit_sim.py    # 220 nm SOI coupled-mode S-param, GSST vs Sb2Se3 PCM, 1000-die MC, link budget & EF-PAT (~5s CPU)
 │   ├── models.py                  # HoloFormer3D (v1 & v2), ReversibleOpticalChunk, Digital Transformer baseline
-│   ├── energy_model.py            # End-to-end Eq. (2) optical energy model (laser, ADC, PCM write amortization, O-E-O HBM)
-│   ├── trainer.py                 # Full R0–R12 experiment suite, FineWeb-Edu streaming, Sleep-Wake consolidation loop
+│   ├── energy_model.py            # End-to-end optical energy model (laser WPE, ADC, PCM write amortization, O-E-O HBM)
+│   ├── trainer.py                 # Full R0–R13 experiment suite, FineWeb-Edu streaming, Sleep-Wake consolidation loop
 │   ├── plotting.py                # Publication plotting utilities
 │   ├── verify_v2_breakthrough.py  # Fast unit & physics verification for WDM-4f + PAT-Sleep-Wake
 │   ├── verify_optimization.py     # Numerical equivalence tests for tiled optical matmul & Parseval 2D-FFT
@@ -134,12 +161,14 @@ HoloFormer-3D/
 │   └── reproduce_paper2_figures.py # Reproduces all 5 Paper 2 figures from results/all_results_merged.json
 ├── results/
 │   ├── all_results_merged.json    # Complete verified trajectories for R0, R1, R3, R6, R10, R11 + stress tests
+│   ├── photonic_circuit_sim_results.json # Verified 220 nm SOI S-param, PCM, Monte Carlo, link budget & EF-PAT JSON
 │   └── EXPERIMENT_ENV_RECORD.md   # Exact GPU, CUDA, PyTorch, and dataset MD5 provenance
 ├── assets/
+│   ├── fig_photonic_circuit_verification.png # 300-DPI 4-panel 220 nm SOI circuit verification figure
 │   ├── paper1/                    # Key English figures from Paper 1
 │   └── paper2/                    # All 5 high-DPI English figures from Paper 2
 ├── docs/
-│   └── ROADMAP_NEXT.md            # 4 open research tracks (4-bit R12, looped optical weights, optical DFA, SAX/Meep HIL)
+│   └── ROADMAP_NEXT.md            # Open research tracks (4-bit R12/R13, looped optical weights, optical DFA, HIL)
 ├── CITATION.cff                   # GitHub native citation metadata
 ├── requirements.txt
 └── LICENSE                        # MIT License

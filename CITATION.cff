@@ -5,10 +5,12 @@ type: software
 authors:
   - family-names: "Jiang"
     given-names: "Yijia"
-    affiliation: "Independent Researcher"
+    affiliation: "Nanchang Hangkong University"
+    orcid: "https://orcid.org/0009-0005-3596-1068"
 license: MIT
 keywords:
   - optical-computing
+  - silicon-photonics
   - photonic-ai
   - large-language-models
   - fourier-optics
@@ -22,6 +24,7 @@ preferred-citation:
   authors:
     - family-names: "Jiang"
       given-names: "Yijia"
+      orcid: "https://orcid.org/0009-0005-3596-1068"
   year: 2026
   month: 11
   doi: "10.5281/zenodo.24703646"

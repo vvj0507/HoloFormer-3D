@@ -76,6 +76,10 @@ class OpticalPhysicsConfig:
     wdm_wavelengths: int = 4            # Number of WDM optical resonator wavelength channels M
     wdm_routing_groups: int = 8         # Multi-head wavelength routing groups G
     wdm_static_kernels: bool = True     # True = 100% passive frozen 4f/FBG filter banks (0 optical writes!)
+    # 3) Error-Feedback Residual Retention Sleep-Wake 2.0 (EF-PAT): retains top-r truncated SVD of
+    #    un-written PCM quantization error E = (W + BA) - Q_PCM(W + BA) in electronic adapters (for 4-bit PCM!)
+    sleep_wake_error_feedback: bool = False
+    sleep_wake_ef_damping: float = 1.0
 
     def to_dict(self) -> Dict:
         return asdict(self)
@@ -731,56 +735,81 @@ class DualTimescaleOpticalLinear(nn.Module):
             if self.w1 is not None and self.s1_a is not None:
                 # Fold Stage 1 tile adapters: delta_w1[b] = s1_b[b] @ s1_a[b]
                 delta1 = torch.bmm(self.s1_b, self.s1_a)
+                target1 = self.w1 + delta1
                 rel1 = float((delta1.norm() / (self.w1.norm() + 1e-8)).item())
-                self.w1.copy_(
-                    pcm_asymmetric_write(
-                        self.w1,
-                        delta1,
-                        bits=self.cfg.pcm_write_bits,
-                        asymmetry=self.cfg.pcm_write_asymmetry,
-                        noise_std=self.cfg.pcm_write_noise,
-                    )
+                written1 = pcm_asymmetric_write(
+                    self.w1,
+                    delta1,
+                    bits=self.cfg.pcm_write_bits,
+                    asymmetry=self.cfg.pcm_write_asymmetry,
+                    noise_std=self.cfg.pcm_write_noise,
                 )
+                self.w1.copy_(written1)
                 rel_deltas.append(rel1)
 
                 # Fold Stage 2 tile adapters: delta_w2[b] = s2_b[b] @ s2_a[b]
                 delta2 = torch.bmm(self.s2_b, self.s2_a)
+                target2 = self.w2 + delta2
                 rel2 = float((delta2.norm() / (self.w2.norm() + 1e-8)).item())
-                self.w2.copy_(
-                    pcm_asymmetric_write(
-                        self.w2,
-                        delta2,
-                        bits=self.cfg.pcm_write_bits,
-                        asymmetry=self.cfg.pcm_write_asymmetry,
-                        noise_std=self.cfg.pcm_write_noise,
-                    )
+                written2 = pcm_asymmetric_write(
+                    self.w2,
+                    delta2,
+                    bits=self.cfg.pcm_write_bits,
+                    asymmetry=self.cfg.pcm_write_asymmetry,
+                    noise_std=self.cfg.pcm_write_noise,
                 )
+                self.w2.copy_(written2)
                 rel_deltas.append(rel2)
 
-                # Fresh subspace re-init for tile adapters (keep global boundary adapter smooth or reset lightly)
-                for b in range(self.in_blocks):
-                    nn.init.kaiming_uniform_(self.s1_a[b], a=math.sqrt(5))
-                nn.init.zeros_(self.s1_b)
-                for b in range(self.out_blocks):
-                    nn.init.kaiming_uniform_(self.s2_a[b], a=math.sqrt(5))
-                nn.init.zeros_(self.s2_b)
+                if self.cfg.sleep_wake_error_feedback:
+                    damp = float(self.cfg.sleep_wake_ef_damping)
+                    r_t = self.r_tile
+                    # Retain top-r_tile truncated SVD of unwritten PCM residual E = target - written
+                    err1 = (target1 - written1).float() * damp
+                    u1, s1, vh1 = torch.linalg.svd(err1, full_matrices=False)
+                    sq1 = torch.sqrt(s1[:, :r_t].clamp(min=0.0))
+                    self.s1_b.copy_((u1[:, :, :r_t] * sq1.unsqueeze(1)).to(self.s1_b.dtype))
+                    self.s1_a.copy_((sq1.unsqueeze(2) * vh1[:, :r_t, :]).to(self.s1_a.dtype))
+
+                    err2 = (target2 - written2).float() * damp
+                    u2, s2, vh2 = torch.linalg.svd(err2, full_matrices=False)
+                    sq2 = torch.sqrt(s2[:, :r_t].clamp(min=0.0))
+                    self.s2_b.copy_((u2[:, :, :r_t] * sq2.unsqueeze(1)).to(self.s2_b.dtype))
+                    self.s2_a.copy_((sq2.unsqueeze(2) * vh2[:, :r_t, :]).to(self.s2_a.dtype))
+                else:
+                    # Fresh subspace re-init for tile adapters (v1/v2 standard Sleep-Wake)
+                    for b in range(self.in_blocks):
+                        nn.init.kaiming_uniform_(self.s1_a[b], a=math.sqrt(5))
+                    nn.init.zeros_(self.s1_b)
+                    for b in range(self.out_blocks):
+                        nn.init.kaiming_uniform_(self.s2_a[b], a=math.sqrt(5))
+                    nn.init.zeros_(self.s2_b)
                 reset_params.extend([self.s1_a, self.s1_b, self.s2_a, self.s2_b])
 
             elif self.w_dense is not None and self.adapter_a is not None:
                 delta = self.adapter_b @ self.adapter_a
+                target = self.w_dense + delta
                 rel = float((delta.norm() / (self.w_dense.norm() + 1e-8)).item())
-                self.w_dense.copy_(
-                    pcm_asymmetric_write(
-                        self.w_dense,
-                        delta,
-                        bits=self.cfg.pcm_write_bits,
-                        asymmetry=self.cfg.pcm_write_asymmetry,
-                        noise_std=self.cfg.pcm_write_noise,
-                    )
+                written = pcm_asymmetric_write(
+                    self.w_dense,
+                    delta,
+                    bits=self.cfg.pcm_write_bits,
+                    asymmetry=self.cfg.pcm_write_asymmetry,
+                    noise_std=self.cfg.pcm_write_noise,
                 )
+                self.w_dense.copy_(written)
                 rel_deltas.append(rel)
-                nn.init.kaiming_uniform_(self.adapter_a, a=math.sqrt(5))
-                nn.init.zeros_(self.adapter_b)
+                if self.cfg.sleep_wake_error_feedback:
+                    damp = float(self.cfg.sleep_wake_ef_damping)
+                    r = self.rank
+                    err = (target - written).float() * damp
+                    u, s, vh = torch.linalg.svd(err, full_matrices=False)
+                    sq = torch.sqrt(s[:r].clamp(min=0.0))
+                    self.adapter_b.copy_((u[:, :r] * sq.unsqueeze(0)).to(self.adapter_b.dtype))
+                    self.adapter_a.copy_((sq.unsqueeze(1) * vh[:r, :]).to(self.adapter_a.dtype))
+                else:
+                    nn.init.kaiming_uniform_(self.adapter_a, a=math.sqrt(5))
+                    nn.init.zeros_(self.adapter_b)
                 reset_params.extend([self.adapter_a, self.adapter_b])
 
         # Selective AdamW momentum reset for consolidated adapters (prevents post-write shock!)
