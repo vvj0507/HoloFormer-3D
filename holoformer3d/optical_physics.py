@@ -1330,8 +1330,16 @@ class WDMSelective4fWaveMixer(nn.Module):
         u = v_g.unsqueeze(-2) * alpha.unsqueeze(-1)  # (B, T, G, M, H)
 
         if self._soi_wdm_xtalk is not None:
-            # Real 220 nm SOI coupled-mode 4x4 MRR crosstalk across wavelength channels M
-            u_xt = torch.einsum("mn,btgnh->btgmh", self._soi_wdm_xtalk.to(u.dtype), u)
+            # Real 220 nm SOI coupled-mode M x M MRR crosstalk across wavelength channels M.
+            # Uses pure elementwise weighted sum (avoids PyTorch 2.14+cu130 TF32 5D einsum corruption at B*T*G > 65535!).
+            xt = self._soi_wdm_xtalk.to(u.dtype)
+            ch_outs = []
+            for m_out in range(self.num_wavelengths):
+                acc = xt[m_out, 0] * u[..., 0, :]
+                for m_in in range(1, self.num_wavelengths):
+                    acc = acc + xt[m_out, m_in] * u[..., m_in, :]
+                ch_outs.append(acc)
+            u_xt = torch.stack(ch_outs, dim=-2)
             if self.cfg.pat_asymmetric_backward:
                 # Asymmetric PAT: real thermal MRR crosstalk in optical forward, clean shadow adjoint in backward
                 u = u + (u_xt - u).detach()

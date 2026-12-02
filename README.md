@@ -51,52 +51,62 @@ Instead of rewriting a 3D hologram per token (physically impossible at nanosecon
 
 ---
 
-## Verified 147.46M-Token FineWeb-Edu Benchmarks (`L4_50M` Protocol)
+## Verified 147.46M-Token FineWeb-Edu Benchmarks (`L4_50M` Protocol — Complete 10-Run Clean Suite)
 
-All runs share **byte-identical MD5-verified FineWeb-Edu splits** (`train` 169.59M tokens MD5 `572bce89`, `val` 3.00M tokens MD5 `6d005dae`; 4,500 optimizer steps × 32,768 tokens/step = **147.46M tokens**). Full logs and hardware provenance are in [`results/all_results_merged.json`](results/all_results_merged.json) and [`results/EXPERIMENT_ENV_RECORD.md`](results/EXPERIMENT_ENV_RECORD.md).
+All 10 runs share **byte-identical MD5-verified FineWeb-Edu splits** (`train` 169.59M tokens MD5 `572bce89`, `val` 3.00M tokens MD5 `6d005dae`; 4,500 optimizer steps × 32,768 tokens/step = **147.46M tokens**). Full logs and hardware provenance are in [`results/all_results_merged.json`](results/all_results_merged.json) and [`results/EXPERIMENT_ENV_RECORD.md`](results/EXPERIMENT_ENV_RECORD.md).
 
-| Run | Regime | Params | Optical PCM Writes | Final Val Loss | Final Val PPL | Peak Grad Norm | Wall Time |
+| Run | Regime & Physical Configuration | Params | Optical PCM Writes | Final Val Loss | Final Val PPL | Peak Grad Norm | Wall Time |
 |---|---|---:|---:|---:|---:|---:|---:|
-| `R0` *(Paper 1)* | Digital Transformer (BF16 Baseline) | 64.28M | 4,500 (Digital) | `4.0022` | `54.72` | ~0.8 | 28.3 min *(4080S)* |
-| `R1` *(Paper 1)* | HoloFormer-3D v1 Ideal (Noiseless) | 42.62M | 4,500 | `4.5833` | `97.84` | ~0.8 | 84.9 min *(4080S)* |
-| `R3` *(Paper 1)* | v1 Per-Step 6-bit ENOB + 2% Drift | 42.62M | 4,500 | `7.2083` | `1350.61` | `25.79` | 63.3 min *(5090)* |
-| `R6` *(Paper 1)* | v1 Sleep-Wake 6-bit PCM *(Noisy Bwd)* | 42.62M | **17** | `6.8886` | `981.01` | `14.97` | 61.8 min *(6000D)* |
-| **`R10` *(Paper 2)*** | **v2 PAT-Sleep-Wake (6-bit + 2% Drift)** | 42.62M | **17** | **`5.0381`** | **`154.18`** *(−84.3% vs R6)* | **`1.901`** | 62.4 min *(5090)* |
-| **`R11` *(Paper 2)*** | **v2 WDM-Selective 4f + PAT-Sleep-Wake** | 46.35M | **17** *(0 mask)* | **`4.9820`** | **`145.76`** *(−85.1% vs R6)* | **`0.477`** | 64.3 min *(5090)* |
+| `R0` *(Paper 1)* | Digital Transformer (BF16 Baseline) | 64.28M | 4,500 (Digital) | `4.0022` | `54.72` | `0.574` | 28.3 min *(4080S)* |
+| `R1` *(Paper 1)* | HoloFormer-3D v1 Ideal (Trainable 4f Mask) | 42.62M | 4,500 | `4.5833` | `97.84` | `0.711` | 85.0 min *(4080S)* |
+| **`R9` *(v2.3)*** | **v2 Passive 0-Write 4-WDM 4f (Noiseless Ideal)** | **42.29M** | **4,500 *(0 mask)*** | **`4.5871`** | **`98.21`** | **`0.500`** | 50.2 min *(A100)* |
+| `R3` *(Paper 1)* | v1 Per-Step 6-bit ENOB + 2% Drift | 42.62M | 4,500 | `7.2083` | `1350.61` | `25.793` | 63.3 min *(5090)* |
+| `R6` *(Paper 1)* | v1 Sleep-Wake 6-bit PCM *(Noisy Bwd)* | 46.81M | **17** | `6.8886` | `981.01` | `31.133` | 61.8 min *(6000D)* |
+| **`R10` *(Paper 2)*** | **v2 PAT-Sleep-Wake (6-bit + 2% Drift)** | 46.81M | **17** | **`5.0381`** | **`154.18`** *(−84.3% vs R6)* | **`1.901`** | 62.4 min *(5090)* |
+| **`R11` *(Paper 2)*** | **v2 Flagship: WDM-4f + PAT (6-bit Abstract)** | **46.35M** | **17** *(0 mask)* | **`4.9820`** | **`145.76`** *(−85.1% vs R6)* | **`0.477`** | 64.3 min *(5090)* |
+| **`R15` *(v2.3 SOI)*** | **v3 Real 220 nm SOI $\mathrm{Sb}_2\mathrm{Se}_3$ + 2 K MRR Xtalk (`−17.7 dB`)** | **46.35M** | **17** *(0 mask)* | **`5.0031`** | **`148.87`** *(+0.021 vs R11)* | **`0.475`** | 89.5 min *(A100)* |
+| **`R14` *(v2.3 SOI)*** | **v3 Real 220 nm SOI GSST\* (`5.43 dB` loss) + 2 K MRR Xtalk** | **46.35M** | **17** *(0 mask)* | **`4.9767*`** | **`145.00*`** *(+2.72 dB laser)* | **`0.495`** | 65.1 min *(AutoDL)* |
+| **`R12` *(v2.3 4-bit)*** | **v2 Extreme 4-Bit: WDM-4f + PAT (4-bit + 2% Drift)** | **46.35M** | **17** *(0 mask)* | **`5.4649`** | **`236.26`** *(−75.9% vs R6)* | **`0.430`** *(Lowest!)* | 86.6 min *(A100)* |
+
+> \*`R14` (GSST) is co-simulated at equalized 6-bit receiver ENOB, which physically requires **`+2.72 dB` (`1.87×` per hop / `3.50×` across 2-stage Monarch tiles)** higher laser power than ultra-low-loss $\mathrm{Sb}_2\mathrm{Se}_3$ (`R15`) to offset GSST's `5.43 dB` crystalline arm absorption.
 
 <p align="center">
-  <img src="assets/paper2/p2_fig3_gradient_and_selectivity.png" alt="Gradient Stability and WDM Selectivity" width="96%"/>
+  <img src="assets/fig_r14_r15_real_soi_cosim.png" alt="220 nm SOI Real-Device Co-Simulation: R14 GSST vs R15 Sb2Se3 + 2K MRR Crosstalk" width="98%"/>
 </p>
 
 <details>
-<summary><b>Click to view PCM Sleep-Wake Shock Dynamics & End-to-End Energy Pareto (Paper 2 Figs. 4–5)</b></summary>
+<summary><b>Click to view R9 (Ideal 0-Write) & R12 (4-Bit Boundary) Ablation Supplement + Paper 2 Figs. 3–5</b></summary>
 <p align="center">
+  <img src="assets/fig_r9_r12_ablation_supplement.png" alt="R9 Ideal Passive WDM and R12 Extreme 4-Bit Optical Pretraining Supplement" width="96%"/>
+  <br/><br/>
+  <img src="assets/paper2/p2_fig3_gradient_and_selectivity.png" alt="Gradient Stability and WDM Selectivity" width="94%"/>
+  <br/><br/>
   <img src="assets/paper2/p2_fig4_pcm_sleep_wake_shocks.png" alt="PCM Sleep-Wake Consolidation Shocks" width="94%"/>
   <br/><br/>
   <img src="assets/paper2/p2_fig5_energy_and_pareto.png" alt="End-to-End Optical Energy and Pareto Frontier" width="94%"/>
 </p>
 </details>
 
-> **Scope Transparency**: All experiments combine physics-faithful GPU simulations (`PyTorch 2.8.0+cu128`, `RTX 4080 SUPER / RTX 5090 / RTX 6000D Blackwell`) with 220 nm SOI coupled-mode S-parameter, complex-index PCM, and foundry Monte Carlo circuit modeling (`holoformer3d/photonic_circuit_sim.py`). Physical photonic hardware-in-the-loop (HIL) validation on fabricated silicon-photonic / photonic NPU testbeds is our top priority in the [Next-Stage Roadmap](docs/ROADMAP_NEXT.md).
+> **Scope & Numerical Reproducibility Transparency**: All experiments combine physics-faithful GPU simulations (`RTX 4080 SUPER / RTX 5090 / RTX 6000D / A100-SXM4-40GB`) with exact 220 nm SOI coupled-mode S-parameter, Lorentz–Lorenz complex-index PCM, and 1,000-die foundry Monte Carlo modeling (`holoformer3d/photonic_circuit_sim.py`, `holoformer3d/optical_physics.py`). Note that [`run_holoformer3d.py`](run_holoformer3d.py) explicitly sets `allow_tf32 = False` to prevent silent FP32/TF32 numerical corruption observed in upstream `PyTorch 2.14.1+cu130` on A100 (training uses native BF16 Tensor Cores with zero speed penalty). Physical photonic hardware-in-the-loop (HIL) validation on fabricated silicon-photonic / photonic NPU testbeds is our top priority in the [Next-Stage Roadmap](docs/ROADMAP_NEXT.md).
 
 ---
 
-## 220 nm SOI Silicon-Photonic Circuit Verification (JLT Co-Design)
+## 220 nm SOI Silicon-Photonic Circuit Verification & End-to-End Co-Simulation (JLT Co-Design)
 
-To bridge system-level optical pretraining with realistic **220 nm × 500 nm C-band SOI** foundry physics (part of our manuscript currently under review at *IEEE/Optica Journal of Lightwave Technology*), [`holoformer3d/photonic_circuit_sim.py`](holoformer3d/photonic_circuit_sim.py) performs coupled-mode S-parameter modeling, complex-index PCM comparison ($\mathrm{GSST}$ vs. $\mathrm{Sb}_2\mathrm{Se}_3$), 1,000-die DUV foundry + thermal Monte Carlo, link-budget / die-area accounting, and Error-Feedback Sleep-Wake (`EF-PAT`) verification—running end-to-end in **~5 seconds on a standard CPU**:
+To bridge system-level optical pretraining with realistic **220 nm × 500 nm C-band SOI** foundry physics (manuscript currently under review at *IEEE/Optica Journal of Lightwave Technology*), [`holoformer3d/photonic_circuit_sim.py`](holoformer3d/photonic_circuit_sim.py) performs coupled-mode S-parameter modeling, complex-index PCM comparison ($\mathrm{GSST}$ vs. $\mathrm{Sb}_2\mathrm{Se}_3$), 1,000-die DUV foundry + thermal Monte Carlo, link-budget / die-area accounting, and Error-Feedback Sleep-Wake (`EF-PAT`) verification—running end-to-end in **~5 seconds on a standard CPU**:
 
 <p align="center">
   <img src="assets/fig_photonic_circuit_verification.png" alt="220 nm SOI Silicon-Photonic Circuit Verification: WDM MRR Bank, GSST vs Sb2Se3 Phasor Collapse, Foundry Contour, Link Budget and EF-PAT" width="98%"/>
 </p>
 
-### Key Silicon-Photonic Findings ([`results/photonic_circuit_sim_results.json`](results/photonic_circuit_sim_results.json))
-- **4-WDM SOI MRR Filter Bank** ($\Delta\lambda = 2.0\text{ nm}$ at `1547/1549/1551/1553 nm`, $R \approx 10\ \mu\text{m}$, $r=0.94$): `FSR = 9.141 nm`, `Q = 4,303`, drop insertion loss **`0.101 dB`**, worst adjacent crosstalk **`−20.25 dB`**. Plugging the exact coupled-mode crosstalk matrix directly into PyTorch `WDMSelective4fWaveMixer` induces only **`1.07%` relative L2 error (`39.4 dB` SNR, >6.2-bit fidelity)**.
+### Key Silicon-Photonic & End-to-End Co-Simulation Findings ([`results/photonic_circuit_sim_results.json`](results/photonic_circuit_sim_results.json))
+- **4-WDM SOI MRR Filter Bank** ($\Delta\lambda = 2.0\text{ nm}$ at `1547/1549/1551/1553 nm`, $R \approx 10\ \mu\text{m}$, $r=0.94$): `FSR = 9.141 nm`, `Q = 4,303`, drop insertion loss **`0.101 dB`**, worst adjacent crosstalk **`−20.25 dB`** (`−17.68 dB` at $\Delta T = 2\text{ K}$). Plugging this exact $4\times 4$ matrix into end-to-end 147.46M-token training (`R15`) yields `PPL = 148.87` (`+0.021` nats vs. abstract `R11`).
 - **Complex-Index PCM Material Wall ($\mathrm{GSST}$ vs. $\mathrm{Sb}_2\mathrm{Se}_3$)**:
-  - **Lossy $\mathrm{GSST}$** ($n_c = 5.08 + 0.35i$, $L_\pi = 10.01\ \mu\text{m}$): **`5.43 dB`** crystalline arm absorption collapses the MZI phasor inward ($|\tau| \to 0.535$), crushing 6-bit weight ENOB to **`1.65` naive / `2.02` bits with LUT**.
-  - **Ultra-low-loss $\mathrm{Sb}_2\mathrm{Se}_3$** ($n_c = 4.05 + 10^{-4}i$, $L_\pi = 23.02\ \mu\text{m}$): **`0.00036 → 0.0036 dB`** loss across a full $\pi$ phase shift preserves the unit circle, sustaining `4.32` bits open-loop under `0.8%` pulse jitter (>5.5 bits with closed-loop verify-write) and cutting single-hop tile excess link loss from `9.92 dB` to **`7.20 dB`**.
-- **1,000-Die Foundry & Thermal Monte Carlo** ($\sigma_w = 5\text{ nm}, \sigma_h = 2\text{ nm}$): Raw fabrication spread $\sigma_{\Delta\lambda} = 4.86\text{ nm}$ requires one-time static trim; post-trim within $\Delta T \le 2\text{ K}$, 95th-percentile crosstalk stays `< −15 dB` (median `−19.28 dB` at 1 K, `−17.74 dB` at 2 K).
-- **Die Area**: An $N = 128$ $\mathrm{Sb}_2\mathrm{Se}_3$ optical tile occupies **`20.5 mm²`**, while the entire 4-WDM 4f selective filter bank adds only **`0.072 mm²` (`0.35%`)**.
-- **Error-Feedback Sleep-Wake (`EF-PAT`, `R13`)**: Retaining the top-$r$ truncated SVD of unwritten PCM quantization residuals reduces post-init Sleep-Wake output L2 shock by **`1.38×`** at 6-bit PCM (`4.08% → 2.96%`) and **`1.09×`** at 4-bit PCM (`10.62% → 9.73%`), revealing a $\sim\sqrt{r/N}$ rank bottleneck against full-rank quantization noise.
+  - **Single-Cell Uniform Benchmark**: Lossy $\mathrm{GSST}$ ($n_c = 5.08 + 0.35i$, `5.43 dB` crystalline arm loss) spirals inward to $|\tau| = 0.535$, clipping uniform weights below `−0.5588` and capping 6-bit LUT ENOB at **`2.02` bits**; ultra-low-loss $\mathrm{Sb}_2\mathrm{Se}_3$ (`0.0036 dB` loss) preserves the unit circle and sustains **`4.32` bits** open-loop under `0.8%` pulse jitter (`>5.5` bits with closed-loop verify-write), cutting single-hop tile excess link loss from `9.92 dB` to **`7.20 dB`**.
+  - **End-to-End LLM Co-Simulation (`R14` vs. `R15`)**: Because real Gaussian LLM tile weights place `93.98%` of entries above GSST's `−0.5588` clip floor—where GSST's absorption-flattened MZI slope cuts open-loop `0.8%` core jitter error by `20.4%` (`8.45%` vs. `10.61%`)—**PAT-Sleep-Wake rescues GSST algorithmically at equalized 6-bit receiver SNR (`PPL = 145.00`, median shock `+0.0202` vs. `+0.0327` nats after a `5.2×` worse Exposure #1 shock)**. However, holding receiver SNR constant forces GSST to burn **`+2.72 dB` (`1.87×`/hop, `3.50×` 2-stage)** extra laser power; under a fixed chip laser budget, GSST degrades toward the 4-bit `R12` regime (`PPL = 236.26`). Thus, $\mathrm{Sb}_2\mathrm{Se}_3$'s decisive system advantage in PAT-trained LLMs is **optical link-budget and laser-power efficiency**.
+- **Extreme 4-Bit Pretraining (`R12`) & Passive Zero-Write Equivalence (`R9`)**: `R9` (`PPL = 98.21`) matches trainable 4f `R1` (`97.84`) within `+0.0038` nats using 0 mask writes, cleanly decomposing `R0 → R11` into `+0.585` nats architectural + `+0.395` nats 6-bit physical cost. `R12` converges monotonically at **4-bit ENOB + 2% drift + 17 PCM writes** (`PPL = 236.26`, `PeakGN = 0.430` — lowest of all 10 runs, `18.68 fJ/MAC` optical MAC energy, even as reversible inversion SNR drops to `−20.29 dB`).
+- **1,000-Die Foundry & Thermal Monte Carlo** ($\sigma_w = 5\text{ nm}, \sigma_h = 2\text{ nm}$): Raw fabrication spread $\sigma_{\Delta\lambda} = 4.86\text{ nm}$ requires one-time static trim; post-trim within $\Delta T \le 2\text{ K}$, 95th-percentile crosstalk stays `< −15 dB`. Die area: **`20.5 mm²`** for an $N=128$ $\mathrm{Sb}_2\mathrm{Se}_3$ tile vs. **`0.072 mm²` (`0.35%`)** for the entire 4-WDM 4f bank.
+- **Error-Feedback Sleep-Wake (`EF-PAT`, `R13`)**: Retains top-$r$ truncated SVD of unwritten PCM residuals, reducing post-init output L2 shock by **`1.38×`** (6-bit) and **`1.09×`** (4-bit), exposing a $\sim\sqrt{r/N}$ rank bottleneck.
 
 ---
 
@@ -138,7 +148,7 @@ HOLO_NO_RECOMPUTE=1 python3 run_holoformer3d.py \
   --skip_r8
 ```
 
-*(For 4-bit ultra-low-precision stress tests, pass `--runs R12_WDM_Selective4f_PAT_4bit` or `--runs R13_WDM_Selective4f_EFPAT_4bit`.)*
+*(For 4-bit stress tests or real 220 nm SOI device co-simulation, pass `--runs R9_WDM_Selective4f_Ideal R12_WDM_Selective4f_PAT_4bit R15_SOI_Sb2Se3_RealPhysics R14_SOI_GSST_RealPhysics`.)*
 
 ---
 
@@ -147,24 +157,26 @@ HOLO_NO_RECOMPUTE=1 python3 run_holoformer3d.py \
 ```text
 HoloFormer-3D/
 ├── holoformer3d/
-│   ├── optical_physics.py         # Parseval2DFFT, Causal4f, WDMSelective4fWaveMixer, PAT-Sleep-Wake, EF-PAT, PCM/ENOB/Drift physics
+│   ├── optical_physics.py         # Parseval2DFFT, Causal4f, WDMSelective4fWaveMixer, PAT-Sleep-Wake, EF-PAT, 220nm SOI PCM/MRR ops
 │   ├── photonic_circuit_sim.py    # 220 nm SOI coupled-mode S-param, GSST vs Sb2Se3 PCM, 1000-die MC, link budget & EF-PAT (~5s CPU)
 │   ├── models.py                  # HoloFormer3D (v1 & v2), ReversibleOpticalChunk, Digital Transformer baseline
 │   ├── energy_model.py            # End-to-end optical energy model (laser WPE, ADC, PCM write amortization, O-E-O HBM)
-│   ├── trainer.py                 # Full R0–R13 experiment suite, FineWeb-Edu streaming, Sleep-Wake consolidation loop
+│   ├── trainer.py                 # Full R0–R15 experiment suite, FineWeb-Edu streaming, Sleep-Wake consolidation loop
 │   ├── plotting.py                # Publication plotting utilities
 │   ├── verify_v2_breakthrough.py  # Fast unit & physics verification for WDM-4f + PAT-Sleep-Wake
 │   ├── verify_optimization.py     # Numerical equivalence tests for tiled optical matmul & Parseval 2D-FFT
 │   └── smoke_test.py              # End-to-end CPU smoke test
-├── run_holoformer3d.py            # Standalone single-GPU runner with auto-resume & VRAM-safe batching
+├── run_holoformer3d.py            # Standalone single-GPU runner with allow_tf32=False, auto-resume & VRAM-safe batching
 ├── scripts/
 │   └── reproduce_paper2_figures.py # Reproduces all 5 Paper 2 figures from results/all_results_merged.json
 ├── results/
-│   ├── all_results_merged.json    # Complete verified trajectories for R0, R1, R3, R6, R10, R11 + stress tests
+│   ├── all_results_merged.json    # Complete verified 10-run trajectories (R0, R1, R3, R6, R9, R10, R11, R12, R14, R15)
 │   ├── photonic_circuit_sim_results.json # Verified 220 nm SOI S-param, PCM, Monte Carlo, link budget & EF-PAT JSON
 │   └── EXPERIMENT_ENV_RECORD.md   # Exact GPU, CUDA, PyTorch, and dataset MD5 provenance
 ├── assets/
 │   ├── fig_photonic_circuit_verification.png # 300-DPI 4-panel 220 nm SOI circuit verification figure
+│   ├── fig_r14_r15_real_soi_cosim.png        # 300-DPI 3-panel Real 220 nm SOI co-simulation figure (R14 GSST vs R15 Sb2Se3)
+│   ├── fig_r9_r12_ablation_supplement.png    # 300-DPI 3-panel R9 (Ideal 0-Write) & R12 (Extreme 4-Bit) supplement figure
 │   ├── paper1/                    # Key English figures from Paper 1
 │   └── paper2/                    # All 5 high-DPI English figures from Paper 2
 ├── docs/

@@ -150,8 +150,10 @@ def main():
         gpu_name = torch.cuda.get_device_name(0)
         vram_gb = torch.cuda.get_device_properties(0).total_memory / (1024**3)
         print(f"[GPU] {gpu_name} | VRAM={vram_gb:.1f} GB | BF16={torch.cuda.is_bf16_supported()}")
-        torch.backends.cuda.matmul.allow_tf32 = True
-        torch.backends.cudnn.allow_tf32 = True
+        # Keep TF32 disabled: training runs on native BF16 Tensor Cores (full speed),
+        # while avoiding silent cuBLAS TF32 corruption observed on PyTorch 2.14+cu130 A100.
+        torch.backends.cuda.matmul.allow_tf32 = False
+        torch.backends.cudnn.allow_tf32 = False
     else:
         print("[GPU] WARNING: No CUDA GPU detected! Running on CPU.")
 
