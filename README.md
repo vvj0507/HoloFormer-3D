@@ -6,7 +6,6 @@
 
 [![Paper 1 DOI](https://img.shields.io/badge/Paper%201%20(Zenodo)-10.5281%2Fzenodo.24689934-0077b6?style=for-the-badge&logo=zenodo)](https://doi.org/10.5281/zenodo.24689934)
 [![Paper 2 DOI](https://img.shields.io/badge/Paper%202%20(Zenodo)-10.5281%2Fzenodo.24703646-0f766e?style=for-the-badge&logo=zenodo)](https://doi.org/10.5281/zenodo.24703646)
-[![IEEE/Optica JLT](https://img.shields.io/badge/IEEE%2FOptica%20JLT-Under%20Review-1d4ed8?style=for-the-badge)](#220-nm-soi-silicon-photonic-circuit-verification-jlt-co-design)
 [![License: MIT](https://img.shields.io/badge/License-MIT-amber.svg?style=for-the-badge)](LICENSE)
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.8%2B-ee4c2c?style=for-the-badge&logo=pytorch)](https://pytorch.org/)
 
