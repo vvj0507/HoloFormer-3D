@@ -90,9 +90,9 @@ All 10 runs share **byte-identical MD5-verified FineWeb-Edu splits** (`train` 16
 
 ---
 
-## 220 nm SOI Silicon-Photonic Circuit Verification & End-to-End Co-Simulation (JLT Co-Design)
+## 220 nm SOI Silicon-Photonic Circuit Verification & End-to-End Co-Simulation
 
-To bridge system-level optical pretraining with realistic **220 nm × 500 nm C-band SOI** foundry physics (manuscript currently under review at *IEEE/Optica Journal of Lightwave Technology*), [`holoformer3d/photonic_circuit_sim.py`](holoformer3d/photonic_circuit_sim.py) performs coupled-mode S-parameter modeling, complex-index PCM comparison ($\mathrm{GSST}$ vs. $\mathrm{Sb}_2\mathrm{Se}_3$), 1,000-die DUV foundry + thermal Monte Carlo, link-budget / die-area accounting, and Error-Feedback Sleep-Wake (`EF-PAT`) verification—running end-to-end in **~5 seconds on a standard CPU**:
+To bridge system-level optical pretraining with realistic **220 nm × 500 nm C-band SOI** foundry physics, [`holoformer3d/photonic_circuit_sim.py`](holoformer3d/photonic_circuit_sim.py) performs coupled-mode S-parameter modeling, complex-index PCM comparison ($\mathrm{GSST}$ vs. $\mathrm{Sb}_2\mathrm{Se}_3$), 1,000-die DUV foundry + thermal Monte Carlo, link-budget / die-area accounting, and Error-Feedback Sleep-Wake (`EF-PAT`) verification—running end-to-end in **~5 seconds on a standard CPU**:
 
 <p align="center">
   <img src="assets/fig_photonic_circuit_verification.png" alt="220 nm SOI Silicon-Photonic Circuit Verification: WDM MRR Bank, GSST vs Sb2Se3 Phasor Collapse, Foundry Contour, Link Budget and EF-PAT" width="98%"/>
